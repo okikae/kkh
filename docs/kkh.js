@@ -3,6 +3,20 @@
 // Revised: 2024-12-01
 //2025-07-30 kkh-Ver.2.0.0拗促音を小書きにする設定の追加。読み仮名変換、IVS削除変換の機能追加。
 
+let tokenizer = null;
+
+kuromoji.builder({
+    dicPath: "dict"
+}).build(function(err, t) {
+    if (err) {
+        console.error(err);
+        return;
+    }
+
+    tokenizer = t;
+    console.log("Kuromoji ready");
+});
+
 function gsub(str, key, val) {
   return str.split(key).join(val);
 }
@@ -68,74 +82,138 @@ function executeBasedOnCheckbox(jisyo1, jisyo2, flag) {
 
 function replaceStrings3(jisyo1, jisyo2, jisyo3, flag) {
     var str = document.kkh.bef.value;
+    // 文頭を改行直後として扱ふため先頭にLFを付加
+    str = "\n" + str;
     var del_ivs = document.forms.kkh.del_IVS_yes.checked
     if (del_ivs == true) {
         str = deleteIVS(str);
+        str = str.normalize("NFC");
     }
     if (flag == 0) {//新から舊
+        str = protectRuby(str, saved);
         for (var i = 0; i < jisyo1.length; i++) {
             str = gsub(str, jisyo1[i][0], jisyo1[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo2.length; i++) {
             str = gsub(str, jisyo2[i][0], jisyo2[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo3.length; i++) {
             str = gsub(str, jisyo3[i][0], jisyo3[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
     } else if (flag == 1) {//舊から新
         for (var i = 0; i < jisyo1.length; i++) {
             str = gsub(str, jisyo1[i][1], jisyo1[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo2.length; i++) {
             str = gsub(str, jisyo2[i][1], jisyo2[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo3.length; i++) {
             str = gsub(str, jisyo3[i][1], jisyo3[i][0]);
         }
-    } 
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
+    }
+    // 追加した先頭のLFを削除
+        if (str.charAt(0) === "\n") {
+        str = str.substring(1);
+    }
     document.kkh.aft.value = str;
 }
 
 function replaceStrings2(jisyo1, jisyo2, flag) {
     var str = document.kkh.bef.value;
+    // 文頭を改行直後として扱ふため先頭にLFを付加
+    str = "\n" + str;
     var del_ivs = document.forms.kkh.del_IVS_yes.checked
     if (del_ivs == true) {
         str = deleteIVS(str);
+        str = str.normalize("NFC");
     }
+    var saved = [];
     if (flag == 0) {//新から舊
+        str = protectRuby(str, saved);
         for (var i = 0; i < jisyo1.length; i++) {
             str = gsub(str, jisyo1[i][0], jisyo1[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo2.length; i++) {
             str = gsub(str, jisyo2[i][0], jisyo2[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = restoreRuby(str, saved);
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
     } else if (flag == 1) {//舊から新
         for (var i = 0; i < jisyo1.length; i++) {
             str = gsub(str, jisyo1[i][1], jisyo1[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo2.length; i++) {
             str = gsub(str, jisyo2[i][1], jisyo2[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
+    }
+    // 追加した先頭のLFを削除
+        if (str.charAt(0) === "\n") {
+        str = str.substring(1);
     }
     document.kkh.aft.value = str;
 }
 
 function replaceStrings(jisyo, flag) {
     var str = document.kkh.bef.value;
+    // 文頭を改行直後として扱ふため先頭にLFを付加
+    str = "\n" + str;
     var del_ivs = document.forms.kkh.del_IVS_yes.checked
     if (del_ivs == true) {
         str = deleteIVS(str);
+        str = str.normalize("NFC");
     }
+    var saved = [];
     if (flag == 0) {//新から舊
+        str = protectRuby(str, saved);
         for (var i = 0; i < jisyo.length; i++) {
             str = gsub(str, jisyo[i][0], jisyo[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
+        str = restoreRuby(str, saved);
     } else if (flag == 1) {//舊から新
         for (var i = 0; i < jisyo.length; i++) {
             str = gsub(str, jisyo[i][1], jisyo[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
+    }
+    // 追加した先頭のLFを削除
+    if (str.charAt(0) === "\n") {
+        str = str.substring(1);
     }
     document.kkh.aft.value = str;
+}
+
+function protectRuby(str, saved) {
+    return str.replace(
+        /｜[^《\n]+《[^》]*》/g,
+        function(match) {
+            const token = "\uE000" + saved.length + "\uE001";
+            saved.push(match);
+            return token;
+        }
+    );
+}
+
+function restoreRuby(str, saved) {
+    for (let i = 0; i < saved.length; i++) {
+        str = gsub(str, "\uE000" + i + "\uE001", saved[i]);
+    }
+    return str;
 }
 
 function dictElements() {
@@ -170,6 +248,7 @@ function mReplaceStrings2(jisyo1, jisyo2, flag) {
     var del_ivs = document.forms.kkh.del_IVS_yes.checked
     if (del_ivs == true) {
         str = deleteIVS(str);
+        str = str.normalize("NFC");
     }
     if (flag == 0) {
         for (var i = 0; i < jisyo1.length; i++) {
@@ -194,28 +273,9 @@ function aozoraToRuby(text) {
 
     let processedText = text.trim();
 
-    // 1. 漢字（BMP/拡張）または サロゲートペア（補助漢字）
-    const kanji = '(?:[\\u4E00-\\u9FFF\\u3400-\\u4DBF\\uF900-\\uFAFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])';
-    // 2. 異体字セレクタ（IVS） ※任意なので末尾に ? を付与
-    const ivs   = '(?:\\uDB40[\\uDD00-\\uDDEF])?';
-    
-    // 【重要】ここで全体を括弧 ( ) で囲むことで、+ が「漢字+IVS」のセットにかかるようにします
-    const char1 = '(?:' + kanji + ivs + ')';
-
-    // 1. ｜ルビ
-    processedText = processedText.replace(/[｜|]([^《\n]+)《([^》\n]+)》/g, '<ruby>$1<rt>$2</rt></ruby>');
-
-    // 2. 漢字（IVS対応）《ルビ》
-    // char1 全体を繰り返すように修正
     processedText = processedText.replace(
-        new RegExp('(' + char1 + '+)《([^》\\n]+)》', 'g'),
-        '<ruby>$1<rt>$2</rt></ruby>'
-    );
-
-    // 3. 直前の1文字（IVS対応）
-    processedText = processedText.replace(
-        new RegExp('(' + char1 + '|[^｜|》\\n])《([^》\\n]+)》', 'g'),
-        '<ruby>$1<rt>$2</rt></ruby>'
+        /｜([^《\n]+)《([^》\n]+)》/g,
+        '<ruby>$1<rp>（</rp><rt>$2</rt><rp>）</rp></ruby>'
     );
 
     return processedText;
@@ -273,5 +333,23 @@ function showAftTab(mode) {
     }
 }
 
+function testKuromoji() {
+    if (!tokenizer) {
+        alert("Kuromoji未初期化");
+        return;
+    }
 
+    const str = document.kkh.bef.value;
+    const tokens = tokenizer.tokenize(str);
 
+    let result = "";
+
+    for (const token of tokens) {
+        result += token.surface_form +
+                  "【" +
+                  token.pos +
+                  "】\n";
+    }
+
+    document.kkh.aft.value = result;
+}

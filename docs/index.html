@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="変換辞書を説明するのためのサンプルページ。歴史的仮名遣い⇔現代仮名遣い、旧字体⇔新字体、旧字旧仮名⇔新字新仮名の変換ができます。" />
     <link rel="stylesheet" type="text/css" href="style.css" />
+    <script src="kuromoji.js"></script>
     <script src="kkh.js"></script>
     <title>サンプルページ</title>
   </head>
@@ -113,6 +114,10 @@
       </div>
 
       <br class="clear" />
+
+      <button type="button" onclick="testKuromoji();">
+        形態素解析
+      </button>
 
       <div class="button-set">
         <input type="checkbox" id="del_IVS_yes" checked/>
