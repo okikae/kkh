@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="歴史的仮名遣い⇔現代仮名遣い、旧字体⇔新字体、旧字旧仮名⇔新字新仮名の変換ができます。" />
     <link rel="stylesheet" type="text/css" href="style.css" />
+    <script src="kuromoji.js"></script>
     <script src="kkh.js"></script>
     <title>kkh - Kana to Kanji wo Henkan.</title>
   </head>
@@ -22,14 +23,29 @@
       <div class="set">
         <p class="set-title">変換前の文章</p>
         <textarea name="bef"></textarea>
-        <input type="button" value="内容を消去" onclick="del();" /></div>
+        <input type="button" 
+               value="内容を消去" 
+               onclick="del();" /></div>
 
       <div class="set">
         <p class="set-title">変換後の文章</p>
-        <textarea name="aft"></textarea>
-        <input type="button"
-               value="結果を入力へ"
-               onclick="toBeforeTextArea()" /></div>
+
+        <textarea name="aft" id="aft_text_tab"></textarea>
+
+        <div id="aft_html_tab"><div id="aft_html_content"></div></div>
+
+          <input type="button"
+                 value="結果を入力へ"
+                 onclick="toBeforeTextArea()" />
+          <input type="button"
+                 value="テキスト"
+                 onclick="showAftTab('text')" />
+          <input type="button"
+                 value="HTMLプレビュー"
+                 onclick="showAftTab('html')" /></div>
+        </div>
+
+      <br class="clear" />
 
       <div class="button-set">
         一括変換:
@@ -100,6 +116,15 @@
       <br class="clear" />
 
       <div class="button-set">
+        <input type="button"
+                 value="形態素解析"
+                 class="bg_yomikana"
+                 onclick="testKuromoji()" />
+      </div>
+
+      <br class="clear" />
+
+      <div class="button-set">
         <input type="checkbox" id="del_IVS_yes" checked/>
         <label for="del_IVS_yes">文章から異体字セレクタを除去してから変換する</label></div>
 
@@ -107,7 +132,7 @@
 
       <div class="button-set">
         <input type="checkbox" id="small_kana_yes"/>
-        <label for="small_kana_yes">拗促音を捨仮名にしない</label></div>
+        <label for="small_kana_yes">拗促音を大書きにする</label></div>
 
       <br class="clear" />
 

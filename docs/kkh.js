@@ -3,6 +3,20 @@
 // Revised: 2026-08-27
 //2025-07-30 kkh-Ver.2.0.0拗促音を小書きにする設定の追加。読み仮名変換、IVS削除変換の機能追加。
 
+let tokenizer = null;
+
+kuromoji.builder({
+    dicPath: "dict"
+}).build(function(err, t) {
+    if (err) {
+        console.error(err);
+        return;
+    }
+
+    tokenizer = t;
+    console.log("Kuromoji ready");
+});
+
 function gsub(str, key, val) {
   return str.split(key).join(val);
 }
@@ -68,74 +82,138 @@ function executeBasedOnCheckbox(jisyo1, jisyo2, flag) {
 
 function replaceStrings3(jisyo1, jisyo2, jisyo3, flag) {
     var str = document.kkh.bef.value;
+    // 文頭を改行直後として扱ふため先頭にLFを付加
+    str = "\n" + str;
     var del_ivs = document.forms.kkh.del_IVS_yes.checked
     if (del_ivs == true) {
         str = deleteIVS(str);
+        str = str.normalize("NFC");
     }
     if (flag == 0) {//新から舊
+        str = protectRuby(str, saved);
         for (var i = 0; i < jisyo1.length; i++) {
             str = gsub(str, jisyo1[i][0], jisyo1[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo2.length; i++) {
             str = gsub(str, jisyo2[i][0], jisyo2[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo3.length; i++) {
             str = gsub(str, jisyo3[i][0], jisyo3[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
     } else if (flag == 1) {//舊から新
         for (var i = 0; i < jisyo1.length; i++) {
             str = gsub(str, jisyo1[i][1], jisyo1[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo2.length; i++) {
             str = gsub(str, jisyo2[i][1], jisyo2[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo3.length; i++) {
             str = gsub(str, jisyo3[i][1], jisyo3[i][0]);
         }
-    } 
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
+    }
+    // 追加した先頭のLFを削除
+        if (str.charAt(0) === "\n") {
+        str = str.substring(1);
+    }
     document.kkh.aft.value = str;
 }
 
 function replaceStrings2(jisyo1, jisyo2, flag) {
     var str = document.kkh.bef.value;
+    // 文頭を改行直後として扱ふため先頭にLFを付加
+    str = "\n" + str;
     var del_ivs = document.forms.kkh.del_IVS_yes.checked
     if (del_ivs == true) {
         str = deleteIVS(str);
+        str = str.normalize("NFC");
     }
+    var saved = [];
     if (flag == 0) {//新から舊
+        str = protectRuby(str, saved);
         for (var i = 0; i < jisyo1.length; i++) {
             str = gsub(str, jisyo1[i][0], jisyo1[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo2.length; i++) {
             str = gsub(str, jisyo2[i][0], jisyo2[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = restoreRuby(str, saved);
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
     } else if (flag == 1) {//舊から新
         for (var i = 0; i < jisyo1.length; i++) {
             str = gsub(str, jisyo1[i][1], jisyo1[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
         for (var i = 0; i < jisyo2.length; i++) {
             str = gsub(str, jisyo2[i][1], jisyo2[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
+    }
+    // 追加した先頭のLFを削除
+        if (str.charAt(0) === "\n") {
+        str = str.substring(1);
     }
     document.kkh.aft.value = str;
 }
 
 function replaceStrings(jisyo, flag) {
     var str = document.kkh.bef.value;
+    // 文頭を改行直後として扱ふため先頭にLFを付加
+    str = "\n" + str;
     var del_ivs = document.forms.kkh.del_IVS_yes.checked
     if (del_ivs == true) {
         str = deleteIVS(str);
+        str = str.normalize("NFC");
     }
+    var saved = [];
     if (flag == 0) {//新から舊
+        str = protectRuby(str, saved);
         for (var i = 0; i < jisyo.length; i++) {
             str = gsub(str, jisyo[i][0], jisyo[i][1]);
+            str = protectRuby(str, saved);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
+        str = restoreRuby(str, saved);
     } else if (flag == 1) {//舊から新
         for (var i = 0; i < jisyo.length; i++) {
             str = gsub(str, jisyo[i][1], jisyo[i][0]);
         }
+        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
+    }
+    // 追加した先頭のLFを削除
+    if (str.charAt(0) === "\n") {
+        str = str.substring(1);
     }
     document.kkh.aft.value = str;
+}
+
+function protectRuby(str, saved) {
+    return str.replace(
+        /｜[^《\n]+《[^》]*》/g,
+        function(match) {
+            const token = "\uE000" + saved.length + "\uE001";
+            saved.push(match);
+            return token;
+        }
+    );
+}
+
+function restoreRuby(str, saved) {
+    for (let i = 0; i < saved.length; i++) {
+        str = gsub(str, "\uE000" + i + "\uE001", saved[i]);
+    }
+    return str;
 }
 
 function dictElements() {
@@ -209,6 +287,7 @@ function mReplaceStrings2(jisyo1, jisyo2, flag) {
     var del_ivs = document.forms.kkh.del_IVS_yes.checked
     if (del_ivs == true) {
         str = deleteIVS(str);
+        str = str.normalize("NFC");
     }
     if (flag == 0) {
         for (var i = 0; i < jisyo1.length; i++) {
@@ -226,4 +305,90 @@ function mReplaceStrings2(jisyo1, jisyo2, flag) {
         }
     }
     document.kkh.tArea.value = str;
+}
+
+function aozoraToRuby(text) {
+    if (!text) return "";
+
+    let processedText = text.trim();
+
+    processedText = processedText.replace(
+        /｜([^《\n]+)《([^》\n]+)》/g,
+        '<ruby>$1<rp>（</rp><rt>$2</rt><rp>）</rp></ruby>'
+    );
+
+    return processedText;
+}
+
+
+
+function syncPreviewHeight() {
+    const ta = document.querySelector('textarea[name="aft"]');
+    const preview = document.getElementById('aft_html_tab');
+    
+    // textareaがまだ表示されているうちに高さを取得して保存
+    if (ta.offsetHeight > 0) {
+        preview.style.height = ta.offsetHeight + "px";
+    }
+}
+
+function updateHtmlPreview() {
+    const text = document.kkh.aft.value;
+    const html = aozoraToRuby(text);
+    const content = document.getElementById("aft_html_content");
+    if (content) {
+        content.innerHTML = html;
+    }
+    // 表示されている時だけ同期
+    if (document.getElementById("aft_html_tab").style.display !== "none") {
+        syncPreviewHeight();
+    }
+}
+
+function showAftTab(mode) {
+    const textTab = document.getElementById("aft_text_tab"); // textarea本体
+    const htmlTab = document.getElementById("aft_html_tab");
+    const content = document.getElementById("aft_html_content");
+
+    if (mode === "text") {
+        htmlTab.style.display = "none";
+        textTab.style.display = "inline-block"; // blockではなくinline-block
+    } else {
+        // 1. 内容更新
+        content.innerHTML = aozoraToRuby(textTab.value);
+
+        // 2. まだ表示されていない時だけ切り替え
+        if (htmlTab.style.display !== "inline-block") {
+            // 現在の正確な高さを取得
+            const targetHeight = textTab.offsetHeight;
+            
+            // 切り替え
+            textTab.style.display = "none";
+            htmlTab.style.display = "inline-block";
+
+            // 高さだけを同期（幅はCSSに任せる）
+            htmlTab.style.height = targetHeight + "px";
+        }
+    }
+}
+
+function testKuromoji() {
+    if (!tokenizer) {
+        alert("Kuromoji未初期化");
+        return;
+    }
+
+    const str = document.kkh.bef.value;
+    const tokens = tokenizer.tokenize(str);
+
+    let result = "";
+
+    for (const token of tokens) {
+        result += token.surface_form +
+                  "【" +
+                  token.pos +
+                  "】\n";
+    }
+
+    document.kkh.aft.value = result;
 }
