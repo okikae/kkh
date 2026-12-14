@@ -21,15 +21,35 @@ function initKuromoji(callback) {
     kuromoji.builder({
         dicPath: "dict"
     }).build(function(err, t) {
+        kuromojiLoading = false;
+
         if (err) {
-            console.error(err);
+            console.error("Kuromoji初期化エラー:", err);
+            alert("形態素解析辞書の読み込みに失敗しました。コンソールを確認してください。");
             return;
         }
 
         tokenizer = t;
-        kuromojiLoading = false;
-
         callback(tokenizer);
+    });
+}
+
+function testKuromoji() {
+    initKuromoji(function(t) {
+        const str = document.kkh.bef.value;
+        const tokens = t.tokenize(str);
+
+        let result = "";
+        for (const token of tokens) {
+            result += token.surface_form +
+                      "【" +
+                      token.pos +
+                      "】【" +
+                      token.pos_detail_1 +
+                      "】\n";
+        }
+
+        document.kkh.aft.value = result;
     });
 }
 
@@ -428,29 +448,6 @@ function showAftTab(mode) {
             htmlTab.style.height = targetHeight + "px";
         }
     }
-}
-
-function testKuromoji() {
-    if (!tokenizer) {
-        alert("Kuromoji未初期化");
-        return;
-    }
-
-    const str = document.kkh.bef.value;
-    const tokens = tokenizer.tokenize(str);
-
-    let result = "";
-
-    for (const token of tokens) {
-        result += token.surface_form +
-                  "【" +
-                  token.pos +
-                  "】【" +
-                  token.pos_detail_1 +
-                  "】\n";
-    }
-
-    document.kkh.aft.value = result;
 }
 
 function applyMorphologicalRules(str, callback) {
