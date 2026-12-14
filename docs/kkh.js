@@ -148,16 +148,31 @@ function dictElements() {
 }
 
 function readFileInLocal() {
-    document.getElementById('ifile')
-        .addEventListener('change',
-                          function(evt) {
-                              var file = evt.target.files[0];
-                              var reader = new FileReader();
-                              reader.readAsText(file, 'UTF-8');
-                              reader.onload = function(e) {
-                                  document.kkh.bef.value = reader.result;
-                              }},
-                          false);
+    document.getElementById("ifile").addEventListener(
+        "change",
+        function(evt) {
+            var file = evt.target.files[0];
+            var reader = new FileReader();
+            reader.readAsText(file, "UTF-8");
+            reader.onload = function(e) {
+                document.kkh.bef.value = reader.result;
+            }},
+        false);
+}
+
+function saveAfterStrings() {
+    document.getElementById("ofile").addEventListener(
+        "click",
+        function () {
+            var Stfings = document.kkh.aft.value;
+            var blob = new Blob([Stfings], { type: "text/plain" });
+            var dlAnchor = document.createElement("a");
+            dlAnchor.href = URL.createObjectURL(blob);
+            dlAnchor.download = "replaced.txt";
+            dlAnchor.click();
+            URL.revokeObjectURL(dlAnchor.href);
+        },
+        false);
 }
 
 // 2 つのテキストエリアを同期的にスクロールさせる
