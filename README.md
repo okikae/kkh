@@ -37,5 +37,14 @@
 ### 技術的特徴 (なし)
 JSON 形式の辞書を参照して文字列を単純に置き換えていきます。複雑なアルゴリズムはなく、テキストエリアに入力されている文字列に対して、辞書の要素すべてを順番に検索＆置換していくだけです。
 
+* 使用ライブラリ
+本ソフトウェアは以下のオープンソースソフトウェアを利用しています。  
+**kuromoji.js**  
+Japanese Morphological Analyzer for JavaScript
+Copyright (c) takuyaa and contributors
+Licensed under the Apache License, Version 2.0.  
+https://github.com/takuyaa/kuromoji.js
+* 本ソフトウェアの形態素解析機能は kuromoji.js を利用しています。
+
 ### 結論
 辞書を自分の好きなように編集して東京弁に変換したり、植物名や国名を カタカナ⇔漢字 変換したりして遊んでください。この辞書を編集する過程でその知識が身につきます (実はそれが目的かも)。
