@@ -1,21 +1,37 @@
 // Author: kkh members
 // Created: 2014-04-06
-// Revised: 2026-08-27
+// Revised: 2026-12-24
 //2025-07-30 kkh-Ver.2.0.0拗促音を小書きにする設定の追加。読み仮名変換、IVS削除変換の機能追加。
 
 let tokenizer = null;
+let kuromojiLoading = false;
 
-kuromoji.builder({
-    dicPath: "dict"
-}).build(function(err, t) {
-    if (err) {
-        console.error(err);
+function initKuromoji(callback) {
+    if (tokenizer) {
+        callback(tokenizer);
         return;
     }
 
-    tokenizer = t;
-    console.log("Kuromoji ready");
-});
+    if (kuromojiLoading) {
+        return;
+    }
+
+    kuromojiLoading = true;
+
+    kuromoji.builder({
+        dicPath: "dict"
+    }).build(function(err, t) {
+        if (err) {
+            console.error(err);
+            return;
+        }
+
+        tokenizer = t;
+        kuromojiLoading = false;
+
+        callback(tokenizer);
+    });
+}
 
 function gsub(str, key, val) {
   return str.split(key).join(val);
@@ -124,7 +140,21 @@ function replaceStrings3(jisyo1, jisyo2, jisyo3, flag) {
         if (str.charAt(0) === "\n") {
         str = str.substring(1);
     }
+    if (str.charAt(0) === "\n") {
+    str = str.substring(1);
+}
+
+if (flag === 0) {
+
+    applyMorphologicalRules(str, function(result) {
+        document.kkh.aft.value = result;
+    });
+
+} else {
+
     document.kkh.aft.value = str;
+
+}
 }
 
 function replaceStrings2(jisyo1, jisyo2, flag) {
@@ -164,7 +194,21 @@ function replaceStrings2(jisyo1, jisyo2, flag) {
         if (str.charAt(0) === "\n") {
         str = str.substring(1);
     }
+    if (str.charAt(0) === "\n") {
+    str = str.substring(1);
+}
+
+if (flag === 0) {
+
+    applyMorphologicalRules(str, function(result) {
+        document.kkh.aft.value = result;
+    });
+
+} else {
+
     document.kkh.aft.value = str;
+
+}
 }
 
 function replaceStrings(jisyo, flag) {
@@ -195,7 +239,21 @@ function replaceStrings(jisyo, flag) {
     if (str.charAt(0) === "\n") {
         str = str.substring(1);
     }
+    if (str.charAt(0) === "\n") {
+    str = str.substring(1);
+}
+
+if (flag === 0) {
+
+    applyMorphologicalRules(str, function(result) {
+        document.kkh.aft.value = result;
+    });
+
+} else {
+
     document.kkh.aft.value = str;
+
+}
 }
 
 function protectRuby(str, saved) {
@@ -391,4 +449,28 @@ function testKuromoji() {
     }
 
     document.kkh.aft.value = result;
+}
+
+function applyMorphologicalRules(str, callback) {
+    initKuromoji(function(tokenizer) {
+
+        const tokens = tokenizer.tokenize(str);
+        let result = "";
+
+        for (const token of tokens) {
+
+            if (
+                token.surface_form === "そう" &&
+                token.pos === "副詞"
+            ) {
+                result += "然う";
+            } else {
+                result += token.surface_form;
+            }
+
+        }
+
+        callback(result);
+
+    });
 }
