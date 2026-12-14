@@ -445,6 +445,8 @@ function testKuromoji() {
         result += token.surface_form +
                   "【" +
                   token.pos +
+                  "】【" +
+                  token.pos_detail_1 +
                   "】\n";
     }
 
