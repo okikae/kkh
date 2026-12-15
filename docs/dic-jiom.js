@@ -1,4 +1,4 @@
-var jionArray =
+var jiomArray =
 [
   ["仮令", "たとへ", []],
   ["何時", "いつ", []],

@@ -17,6 +17,22 @@ p.set-title {
     margin: 0.0rem 0.0rem;
 }
 
+div.set-actions {
+    clear: both;
+    width: 100%;
+    text-align: center;
+    margin-top: 4px;
+}
+
+div.button-set-center {
+    float: none;
+    clear: both;
+    display: block;
+    width: 100%;
+    text-align: center;
+    margin-top: 4px;
+}
+
 div.button-set {
     float: left;
     border: none;
@@ -29,7 +45,7 @@ div.button-pair {
 }
 
 textarea, #aft_html_tab {
-    font-family: "Hiragino Maru Gothic ProN", Osaka, "Noto Serif JP", "Yu Mincho", "GenZui Serif",sans-serif, "Jigmo", "Jigmo2";
+    font-family: "Hiragino Maru Gothic ProN", Osaka, "Noto Serif JP", "Yu Mincho", "GenZui Serif", sans-serif, "Jigmo", "Jigmo2";
     font-size: 1.1rem;
     border: 2px solid lightgray;
     border-radius: 0.5rem 0.5rem;
@@ -37,17 +53,17 @@ textarea, #aft_html_tab {
     aspect-ratio: 2/1;
     height: auto;
     box-sizing: border-box;
-    display: inline-block; 
     padding: 8px;
+    vertical-align: top;
 }
 
 #aft_html_tab {
-    overflow-y: auto;
-    white-space: pre-wrap;
-    text-align: left;
     display: none;
+    margin: 0 auto;
+    overflow: auto;
+    text-align: left;
+    white-space: pre-wrap;
 }
-
 
 div.set {
     float: left;
@@ -76,10 +92,41 @@ input {
     border-radius: 0.5rem 0.5rem;
     padding: 0.0rem 0.5rem;
     text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+/* ホバー時（少し濃い色） */
+input:hover {
+    background-color: #e0e0e0;
+}
+/* クリック時（さらに濃い色） */
+input:active {
+    background-color: #cccccc;
 }
 
 input.bg_oldnew {background: lightgreen;}
 input.bg_newold {background: lightpink;}
 input.bg_yomikana{background:lightblue;}/*読み仮名用ボタンの色の追加 */
+
+input.bg_oldnew:hover {
+    background: #76d776;
+}
+input.bg_newold:hover {
+    background: #f598a6;
+}
+input.bg_yomikana:hover {
+    background: #8ecae6;
+}
+
+input.bg_oldnew:active {
+    background: #5bc25b;
+}
+input.bg_newold:active {
+    background: #ec7a8c;
+}
+input.bg_yomikana:active {
+    background: #6ab4d8;
+}
 
 a {text-decoration: none;}
