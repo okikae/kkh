@@ -241,39 +241,6 @@ function listenSyncScroll() {
     }
 }
 
-// for mobile page
-function mDel() {
-    document.kkh.tArea.value = "";
-}
-
-function mReplaceStrings2(jisyo1, jisyo2, flag) {
-    var str = document.kkh.tArea.value;
-    var del_ivs = document.forms.kkh.del_IVS_yes.checked;
-    var norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
-    if (norm_nfc) {
-        str = str.normalize("NFC");
-    }
-    if (del_ivs) {
-        str = deleteIVS(str);
-    }
-    if (flag == 0) {
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][0], jisyo1[i][1]);
-        }
-        for (var i = 0; i < jisyo2.length; i++) {
-            str = gsub(str, jisyo2[i][0], jisyo2[i][1]);
-        }
-    } else if (flag == 1) {
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][1], jisyo1[i][0]);
-        }
-        for (var i = 0; i < jisyo2.length; i++) {
-            str = gsub(str, jisyo2[i][1], jisyo2[i][0]);
-        }
-    }
-    document.kkh.tArea.value = str;
-}
-
 function aozoraToRuby(text) {
     if (!text) return "";
 
@@ -334,6 +301,7 @@ let tokenizer = null;
 let kuromojiLoading = false;
 let kuromojiCallbacks = [];
 
+//Kuromoji初期化
 function initKuromoji(callback) {
     if (tokenizer) {
         callback(tokenizer);
@@ -376,6 +344,7 @@ window.addEventListener("DOMContentLoaded", function() {
     }
 });
 
+//形態素解析
 function testKuromoji() {
     initKuromoji(function(t) {
         const str = document.kkh.bef.value;
