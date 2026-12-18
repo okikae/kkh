@@ -66,158 +66,80 @@ function executeBasedOnCheckbox(jisyo1, jisyo2, flag) {
         }
     } else {//捨假名がオフのとき
         if (flag === 0) {//新から舊
-            return replaceStrings(jisyo2, flag);
+            return replaceStrings1(jisyo2, flag);
         } else if (flag === 1) {//舊から新
-            return replaceStrings(jisyo1, flag);
+            return replaceStrings1(jisyo1, flag);
         }
     }
+}
+
+// 共通の置換プログラム
+function replaceStrings(dicts, flag) {
+    var str = document.kkh.bef.value;
+    // 文頭を改行直後として扱ふため先頭にLFを付加（辭書にLFが無いと變換できない語がある）
+    str = "\n" + str;
+    // IVSとNFCのチェックがONかどうか
+    var del_ivs = document.forms.kkh.del_IVS_yes.checked;
+    var norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
+    if (norm_nfc) {
+        str = str.normalize("NFC");
+    }
+    if (del_ivs) {
+        str = deleteIVS(str);
+    }
+
+    var saved = []; // ルビ保護の配列
+
+    if (flag == 0) { // 新から舊
+        str = protectRuby(str, saved);//ルビの保護
+        //辭書の数だけ處理を繰返す
+        for (var d = 0; d < dicts.length; d++) {
+            var jisyo = dicts[d];
+            //若し、辭書が配列でないなら、スキップ。
+            if (!Array.isArray(jisyo)) continue;
+            //現在の辭書中の要素の数だけ處理を繰返す
+            for (var i = 0; i < jisyo.length; i++) {
+                //要素が配列でない、或るいは2未満のとき、スキップ。
+                if (!Array.isArray(jisyo[i]) || jisyo[i].length < 2) continue;
+                str = gsub(str, jisyo[i][0], jisyo[i][1]);//置換
+                str = protectRuby(str, saved);//ルビの保護
+            }
+            str = str.replace(/b1ackl!st/g, ""); // b1ackl!stを削除
+        }
+        str = restoreRuby(str, saved);//ルビ保護を解除
+    } else if (flag == 1) { // 舊から新
+        for (var d = 0; d < dicts.length; d++) {
+            var jisyo = dicts[d];
+            if (!Array.isArray(jisyo)) continue;
+
+            for (var i = 0; i < jisyo.length; i++) {
+                if (!Array.isArray(jisyo[i]) || jisyo[i].length < 2) continue;
+                str = gsub(str, jisyo[i][1], jisyo[i][0]);
+            }
+            str = str.replace(/b1ackl!st/g, ""); // b1ackl!stを削除
+        }
+    }
+    // 追加した先頭のLFを削除
+    if (str.charAt(0) === "\n") {
+        str = str.substring(1);
+    }
+    document.kkh.aft.value = str;
+    updateHtmlPreview();//HTMLプレビュー更新
 }
 
 // 新文章・舊文章の相互變換（捨假名ON）
 function replaceStrings3(jisyo1, jisyo2, jisyo3, flag) {
-    var str = document.kkh.bef.value;
-    // 文頭を改行直後として扱ふため先頭にLFを付加（辭書にLFが無いと變換できない語がある）
-    str = "\n" + str;
-    //IVSとNFCのチェックがONかどうか
-    var del_ivs = document.forms.kkh.del_IVS_yes.checked;
-    var norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
-    if (norm_nfc) {
-        str = str.normalize("NFC");
-    }
-    if (del_ivs) {
-        str = deleteIVS(str);
-    }
-
-    var saved = [];//ルビ保護の配列
-
-        if (flag == 0) {//新から舊
-            str = protectRuby(str, saved);
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][0], jisyo1[i][1]);
-            str = protectRuby(str, saved);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-        for (var i = 0; i < jisyo2.length; i++) {
-            str = gsub(str, jisyo2[i][0], jisyo2[i][1]);
-            str = protectRuby(str, saved);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-        for (var i = 0; i < jisyo3.length; i++) {
-            str = gsub(str, jisyo3[i][0], jisyo3[i][1]);
-            str = protectRuby(str, saved);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-        str = restoreRuby(str, saved);
-    } else if (flag == 1) {//舊から新
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][1], jisyo1[i][0]);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-        for (var i = 0; i < jisyo2.length; i++) {
-            str = gsub(str, jisyo2[i][1], jisyo2[i][0]);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-        for (var i = 0; i < jisyo3.length; i++) {
-            str = gsub(str, jisyo3[i][1], jisyo3[i][0]);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-    }
-    // 追加した先頭のLFを削除
-        if (str.charAt(0) === "\n") {
-            str = str.substring(1);
-        }
-
-        document.kkh.aft.value = str;
-        updateHtmlPreview();
+    return replaceStrings([jisyo1, jisyo2, jisyo3], flag);
 }
 
 // 新文章・舊文章の相互變換（捨假名OFF）、新假名・舊假名の相互變換（捨假名ON）
 function replaceStrings2(jisyo1, jisyo2, flag) {
-    var str = document.kkh.bef.value;
-    // 文頭を改行直後として扱ふため先頭にLFを付加（辭書にLFが無いと變換できない語がある）
-    str = "\n" + str;
-    //IVSとNFCのチェックがONかどうか
-    var del_ivs = document.forms.kkh.del_IVS_yes.checked;
-    var norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
-    if (norm_nfc) {
-        str = str.normalize("NFC");
-    }
-    if (del_ivs) {
-        str = deleteIVS(str);
-    }
-
-    var saved = [];//ルビ保護の配列
-
-    if (flag == 0) {//新から舊
-            str = protectRuby(str, saved);
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][0], jisyo1[i][1]);
-            str = protectRuby(str, saved);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-        for (var i = 0; i < jisyo2.length; i++) {
-            str = gsub(str, jisyo2[i][0], jisyo2[i][1]);
-            str = protectRuby(str, saved);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-        str = restoreRuby(str, saved);
-    } else if (flag == 1) {//舊から新
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][1], jisyo1[i][0]);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-        for (var i = 0; i < jisyo2.length; i++) {
-            str = gsub(str, jisyo2[i][1], jisyo2[i][0]);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-    }
-    // 追加した先頭のLFを削除
-        if (str.charAt(0) === "\n") {
-            str = str.substring(1);
-        }
-
-        document.kkh.aft.value = str;
-        updateHtmlPreview();
+    return replaceStrings([jisyo1, jisyo2], flag);
 }
 
 // 新假名・舊假名の相互變換（捨假名OFF）、新字體・舊字體の相互變換
-function replaceStrings(jisyo1, flag) {
-    var str = document.kkh.bef.value;
-    // 文頭を改行直後として扱ふため先頭にLFを付加（辭書にLFが無いと變換できない語がある）
-    str = "\n" + str;
-    //IVSとNFCのチェックがONかどうか
-    var del_ivs = document.forms.kkh.del_IVS_yes.checked;
-    var norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
-    if (norm_nfc) {
-        str = str.normalize("NFC");
-    }
-    if (del_ivs) {
-        str = deleteIVS(str);
-    }
-
-    var saved = [];//ルビ保護の配列
-
-    if (flag == 0) {//新から舊
-            str = protectRuby(str, saved);
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][0], jisyo1[i][1]);
-            str = protectRuby(str, saved);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-        str = restoreRuby(str, saved);
-    } else if (flag == 1) {//舊から新
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][1], jisyo1[i][0]);
-        }
-        str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
-    }
-    // 追加した先頭のLFを削除
-        if (str.charAt(0) === "\n") {
-            str = str.substring(1);
-        }
-
-        document.kkh.aft.value = str;
-        updateHtmlPreview();
+function replaceStrings1(jisyo1, flag) {
+    return replaceStrings([jisyo1], flag);
 }
 
 function protectRuby(str, saved) {
