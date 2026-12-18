@@ -5,6 +5,7 @@
 
 let tokenizer = null;
 let kuromojiLoading = false;
+let kuromojiCallbacks = [];
 
 function initKuromoji(callback) {
     if (tokenizer) {
@@ -12,9 +13,9 @@ function initKuromoji(callback) {
         return;
     }
 
-    if (kuromojiLoading) {
-        return;
-    }
+    kuromojiCallbacks.push(callback);
+
+    if (kuromojiLoading) return;
 
     kuromojiLoading = true;
 
@@ -23,14 +24,20 @@ function initKuromoji(callback) {
     }).build(function(err, t) {
         kuromojiLoading = false;
 
+        const callbacks = kuromojiCallbacks;
+        kuromojiCallbacks = [];
+
         if (err) {
             console.error("Kuromoji初期化エラー:", err);
-            alert("形態素解析辞書の読み込みに失敗しました。コンソールを確認してください。");
+            alert("形態素解析辞書の読み込みに失敗しました。");
             return;
         }
 
         tokenizer = t;
-        callback(tokenizer);
+
+        callbacks.forEach(function(cb) {
+            cb(tokenizer);
+        });
     });
 }
 
@@ -178,9 +185,6 @@ function replaceStrings3(jisyo1, jisyo2, jisyo3, flag) {
             if (s.charAt(0) === "\n") {
                 s = s.substring(1);
             }
-            if (s.charAt(0) === "\n") {
-                s = s.substring(1);
-            }
 
             document.kkh.aft.value = s;
             updateHtmlPreview();
@@ -200,9 +204,6 @@ function replaceStrings3(jisyo1, jisyo2, jisyo3, flag) {
         str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
 
         // 追加した先頭のLFを削除
-        if (str.charAt(0) === "\n") {
-            str = str.substring(1);
-        }
         if (str.charAt(0) === "\n") {
             str = str.substring(1);
         }
@@ -259,9 +260,6 @@ function replaceStrings2(jisyo1, jisyo2, flag) {
             if (s.charAt(0) === "\n") {
                 s = s.substring(1);
             }
-            if (s.charAt(0) === "\n") {
-                s = s.substring(1);
-            }
 
             document.kkh.aft.value = s;
             updateHtmlPreview();
@@ -282,9 +280,6 @@ function replaceStrings2(jisyo1, jisyo2, flag) {
         }
 
         // 追加した先頭のLFを削除
-        if (str.charAt(0) === "\n") {
-            str = str.substring(1);
-        }
         if (str.charAt(0) === "\n") {
             str = str.substring(1);
         }
@@ -332,9 +327,6 @@ function replaceStrings(jisyo, flag) {
             if (s.charAt(0) === "\n") {
                 s = s.substring(1);
             }
-            if (s.charAt(0) === "\n") {
-                s = s.substring(1);
-            }
 
             document.kkh.aft.value = s;
             updateHtmlPreview();
@@ -348,9 +340,6 @@ function replaceStrings(jisyo, flag) {
         str = str.replace(/b1ackl!st/g, "");//b1ackl!stを削除
 
         // 追加した先頭のLFを削除
-        if (str.charAt(0) === "\n") {
-            str = str.substring(1);
-        }
         if (str.charAt(0) === "\n") {
             str = str.substring(1);
         }
@@ -565,18 +554,15 @@ function getPosCondition(rule) {
 function analyzeTokensForReplace(str, callback) {
     initKuromoji(function(t) {
         const tokens = t.tokenize(str);
-        const occCount = {};
+
         const analyzed = tokens.map(function(tok) {
-            const key = tok.surface_form + "\u0000" + tok.pos + "\u0000" + tok.pos_detail_1;
-            const idx = occCount[key] || 0;
-            occCount[key] = idx + 1;
             return {
                 surface: tok.surface_form,
                 pos: tok.pos,
-                posDetail1: tok.pos_detail_1,
-                occurrenceIndex: idx
+                posDetail1: tok.pos_detail_1
             };
         });
+
         callback(analyzed);
     });
 }
