@@ -74,10 +74,14 @@ function executeBasedOnCheckbox(jisyo1, jisyo2, flag) {
 }
 
 function hasPosTaggedRules(dicts) {
+    //辭書が不正の時、false
     if (!Array.isArray(dicts)) return false;
+    // 辭書の数だけ處理を繰返す
     for (var d = 0; d < dicts.length; d++) {
         var jisyo = dicts[d];
+        // 若し、辭書が配列でないなら、スキップ。
         if (!Array.isArray(jisyo)) continue;
+        // 現在の辭書中の要素の数だけ處理を繰返す
         for (var i = 0; i < jisyo.length; i++) {
             if (getPosCondition(jisyo[i]) !== null) return true;
         }
@@ -85,7 +89,7 @@ function hasPosTaggedRules(dicts) {
     return false;
 }
 
-// 品詞タグの有無を判定するヘルパー
+// 品詞タグの有無を判定する
 function getPosCondition(rule) {
     // 要素が配列でない、品詞（rule[2]）が配列でなければnull
     if (!Array.isArray(rule) || !Array.isArray(rule[2])) {
@@ -99,14 +103,15 @@ function getPosCondition(rule) {
     return { pos, detail1 };
 }
 
-// 形態素解析結果を控えるヘルパー
+// 形態素解析結果を控える
 function analyzeTokensForReplace(str, callback) {
-    initKuromoji(function(t) {
+    initKuromoji(function(t) {//Kuromojiの初期化
         const tokens = t.tokenize(str);
 
         const analyzed = tokens.map(function(tok) {
             return {
                 surface: tok.surface_form,
+                currentSurface: tok.surface_form,
                 pos: tok.pos,
                 posDetail1: tok.pos_detail_1
             };
@@ -116,7 +121,16 @@ function analyzeTokensForReplace(str, callback) {
     });
 }
 
-// 品詞タグ付きルールを現在の文字列へ適用するヘルパー
+function syncTokensOnGsub(tokens, key, val) {
+    if (!Array.isArray(tokens) || !key) return;
+    for (var i = 0; i < tokens.length; i++) {
+        if (tokens[i].currentSurface === key) {
+            tokens[i].currentSurface = val;
+        }
+    }
+}
+
+// 品詞タグ付きルールを現在の文字列へ適用する
 function applyPosTaggedRule(currentStr, rule, tokens, parsedSurfaceOverride) {
     const src = rule[0];
     const dst = rule[1];
@@ -144,7 +158,8 @@ function getMatchedOccurrenceIndices(tokens, parsedSurface, cond) {
 
     for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i];
-        if (tok.surface === parsedSurface) {
+        const activeSurface = (typeof tok.currentSurface === "string") ? tok.currentSurface : tok.surface;
+        if (activeSurface === parsedSurface) {
             const posOk = !cond.pos || tok.pos === cond.pos;
             const detailOk = !cond.detail1 || tok.posDetail1 === cond.detail1;
             if (posOk && detailOk) {
@@ -188,10 +203,10 @@ function replaceStrings(dicts, flag) {
     // IVSとNFCのチェックがONかどうか
     var del_ivs = document.forms.kkh.del_IVS_yes.checked;
     var norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
-    if (norm_nfc) {
+    if (norm_nfc) {// norm_nfcチェックがONならNFC正規化
         str = str.normalize("NFC");
     }
-    if (del_ivs) {
+    if (del_ivs) {// del_ivsチェックがONならIVSを削除
         str = deleteIVS(str);
     }
 
@@ -218,10 +233,10 @@ function replaceStrings(dicts, flag) {
                         }
                     } else {// 品詞條件（cond）が存在しない時
                         str = gsub(str, jisyo[i][0], jisyo[i][1]);// 單純置換
+                        syncTokensOnGsub(tokens, jisyo[i][0], jisyo[i][1]);
                     }
                     str = protectRuby(str, saved);// ルビの保護
                 }
-                str = str.replace(/b1ackl!st/g, "");// b1ackl!stを削除
             }
             str = restoreRuby(str, saved);// ルビ保護を解除
         } else if (flag == 1) {// 舊から新
@@ -233,9 +248,9 @@ function replaceStrings(dicts, flag) {
                     if (!Array.isArray(jisyo[i]) || jisyo[i].length < 2) continue;
                     str = gsub(str, jisyo[i][1], jisyo[i][0]);
                 }
-                str = str.replace(/b1ackl!st/g, "");// b1ackl!stを削除
             }
         }
+        str = str.replace(/b1ackl!st/g, "");// b1ackl!stを削除
         // 追加した先頭のLFを削除
         if (str.charAt(0) === "\n") {
             str = str.substring(1);
@@ -245,9 +260,10 @@ function replaceStrings(dicts, flag) {
     }
     // 新から舊且つ、辭書に品詞タグ附き要素が有る時
     if (flag == 0 && hasPosTaggedRules(dicts)) {
+        var analysisTarget = str
         // 形態素解析を行ふ
         analyzeTokensForReplace(analysisTarget, function(tokens) {
-            runReplace(tokens);//置換
+            runReplace(tokens);// 置換
         });
     } else {
         runReplace(null);
