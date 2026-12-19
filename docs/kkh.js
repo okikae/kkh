@@ -73,6 +73,128 @@ function executeBasedOnCheckbox(jisyo1, jisyo2, flag) {
     }
 }
 
+function hasPosTaggedRules(dicts) {
+    //辭書が不正の時、false
+    if (!Array.isArray(dicts)) return false;
+    // 辭書の数だけ處理を繰返す
+    for (var d = 0; d < dicts.length; d++) {
+        var jisyo = dicts[d];
+        // 若し、辭書が配列でないなら、スキップ。
+        if (!Array.isArray(jisyo)) continue;
+        // 現在の辭書中の要素の数だけ處理を繰返す
+        for (var i = 0; i < jisyo.length; i++) {
+            if (getPosCondition(jisyo[i]) !== null) return true;
+        }
+    }
+    return false;
+}
+
+// 品詞タグの有無を判定する
+function getPosCondition(rule) {
+    // 要素が配列でない、品詞（rule[2]）が配列でなければnull
+    if (!Array.isArray(rule) || !Array.isArray(rule[2])) {
+        return null;
+    }
+    const pos = typeof rule[2][0] === "string" && rule[2][0].length > 0 ? rule[2][0] : null;
+    const detail1 = typeof rule[2][1] === "string" && rule[2][1].length > 0 ? rule[2][1] : null;
+    if (!pos && !detail1) {
+        return null;
+    }
+    return { pos, detail1 };
+}
+
+// 形態素解析結果を控える
+function analyzeTokensForReplace(str, callback) {
+    initKuromoji(function(t) {//Kuromojiの初期化
+        const tokens = t.tokenize(str);
+
+        const analyzed = tokens.map(function(tok) {
+            return {
+                surface: tok.surface_form,
+                currentSurface: tok.surface_form,
+                pos: tok.pos,
+                posDetail1: tok.pos_detail_1
+            };
+        });
+
+        callback(analyzed);
+    });
+}
+
+function syncTokensOnGsub(tokens, key, val) {
+    if (!Array.isArray(tokens) || !key) return;
+    for (var i = 0; i < tokens.length; i++) {
+        if (tokens[i].currentSurface === key) {
+            tokens[i].currentSurface = val;
+        }
+    }
+}
+
+// 品詞タグ付きルールを現在の文字列へ適用する
+function applyPosTaggedRule(currentStr, rule, tokens, parsedSurfaceOverride) {
+    const src = rule[0];
+    const dst = rule[1];
+    const cond = getPosCondition(rule);
+
+    if (!cond || typeof src !== "string" || src.length === 0 || typeof dst !== "string") {
+        return currentStr;
+    }
+    if (!Array.isArray(tokens) || tokens.length === 0) {
+        return currentStr;
+    }
+
+    const parsedSurface = (typeof parsedSurfaceOverride === "string" && parsedSurfaceOverride.length > 0)
+        ? parsedSurfaceOverride
+        : src;
+
+    const matchedIndices = getMatchedOccurrenceIndices(tokens, parsedSurface, cond);
+    return replaceByOccurrence(currentStr, src, dst, matchedIndices);
+}
+
+// 解析結果から、条件に合う「何番目の出現（0始まり）」かを求める（特定語ハードコードなし）
+function getMatchedOccurrenceIndices(tokens, parsedSurface, cond) {
+    const indices = [];
+    let occurrence = 0;
+
+    for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        const activeSurface = (typeof tok.currentSurface === "string") ? tok.currentSurface : tok.surface;
+        if (activeSurface === parsedSurface) {
+            const posOk = !cond.pos || tok.pos === cond.pos;
+            const detailOk = !cond.detail1 || tok.posDetail1 === cond.detail1;
+            if (posOk && detailOk) {
+                indices.push(occurrence);
+            }
+            occurrence++;
+        }
+    }
+    return indices;
+}
+
+// 文字列中の `targetSurface` のうち、指定された出現順だけを `dst` へ置換する
+function replaceByOccurrence(str, targetSurface, dst, targetIndices) {
+    if (!targetIndices || targetIndices.length === 0) {
+        return str;
+    }
+
+    const indexSet = new Set(targetIndices);
+    const parts = str.split(targetSurface);
+    if (parts.length === 1) {
+        return str;
+    }
+
+    let out = parts[0];
+    for (let i = 1; i < parts.length; i++) {
+        const occurrenceIndex = i - 1;
+        if (indexSet.has(occurrenceIndex)) {
+            out += dst + parts[i];
+        } else {
+            out += targetSurface + parts[i];
+        }
+    }
+    return out;
+}
+
 // 共通の置換プログラム
 function replaceStrings(dicts, flag) {
     var str = document.kkh.bef.value;
@@ -81,50 +203,71 @@ function replaceStrings(dicts, flag) {
     // IVSとNFCのチェックがONかどうか
     var del_ivs = document.forms.kkh.del_IVS_yes.checked;
     var norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
-    if (norm_nfc) {
+    if (norm_nfc) {// norm_nfcチェックがONならNFC正規化
         str = str.normalize("NFC");
     }
-    if (del_ivs) {
+    if (del_ivs) {// del_ivsチェックがONならIVSを削除
         str = deleteIVS(str);
     }
 
-    var saved = []; // ルビ保護の配列
+    var saved = [];// ルビ保護の配列
+    
+    function runReplace(tokens) {
+        if (flag == 0) {// 新から舊
+            str = protectRuby(str, saved);// ルビの保護
+            // 辭書の数だけ處理を繰返す
+            for (var d = 0; d < dicts.length; d++) {
+                var jisyo = dicts[d];
+                // 若し、辭書が配列でないなら、スキップ。
+                if (!Array.isArray(jisyo)) continue;
+                // 現在の辭書中の要素の数だけ處理を繰返す
+                for (var i = 0; i < jisyo.length; i++) {
+                    // 要素が配列でない、或るいは2未満のとき、スキップ。
+                    if (!Array.isArray(jisyo[i]) || jisyo[i].length < 2) continue;
 
-    if (flag == 0) { // 新から舊
-        str = protectRuby(str, saved);//ルビの保護
-        //辭書の数だけ處理を繰返す
-        for (var d = 0; d < dicts.length; d++) {
-            var jisyo = dicts[d];
-            //若し、辭書が配列でないなら、スキップ。
-            if (!Array.isArray(jisyo)) continue;
-            //現在の辭書中の要素の数だけ處理を繰返す
-            for (var i = 0; i < jisyo.length; i++) {
-                //要素が配列でない、或るいは2未満のとき、スキップ。
-                if (!Array.isArray(jisyo[i]) || jisyo[i].length < 2) continue;
-                str = gsub(str, jisyo[i][0], jisyo[i][1]);//置換
-                str = protectRuby(str, saved);//ルビの保護
+                    var cond = getPosCondition(jisyo[i]);
+                    if (cond) {// 品詞條件（cond）が有る時
+                        //形態素解析（tokens）の結果が存在する時
+                        if (Array.isArray(tokens) && tokens.length > 0) {
+                            str = applyPosTaggedRule(str, jisyo[i], tokens);
+                        }
+                    } else {// 品詞條件（cond）が存在しない時
+                        str = gsub(str, jisyo[i][0], jisyo[i][1]);// 單純置換
+                        syncTokensOnGsub(tokens, jisyo[i][0], jisyo[i][1]);
+                    }
+                    str = protectRuby(str, saved);// ルビの保護
+                }
             }
-            str = str.replace(/b1ackl!st/g, ""); // b1ackl!stを削除
-        }
-        str = restoreRuby(str, saved);//ルビ保護を解除
-    } else if (flag == 1) { // 舊から新
-        for (var d = 0; d < dicts.length; d++) {
-            var jisyo = dicts[d];
-            if (!Array.isArray(jisyo)) continue;
+            str = restoreRuby(str, saved);// ルビ保護を解除
+        } else if (flag == 1) {// 舊から新
+            for (var d = 0; d < dicts.length; d++) {
+                var jisyo = dicts[d];
+                if (!Array.isArray(jisyo)) continue;
 
-            for (var i = 0; i < jisyo.length; i++) {
-                if (!Array.isArray(jisyo[i]) || jisyo[i].length < 2) continue;
-                str = gsub(str, jisyo[i][1], jisyo[i][0]);
+                for (var i = 0; i < jisyo.length; i++) {
+                    if (!Array.isArray(jisyo[i]) || jisyo[i].length < 2) continue;
+                    str = gsub(str, jisyo[i][1], jisyo[i][0]);
+                }
             }
-            str = str.replace(/b1ackl!st/g, ""); // b1ackl!stを削除
         }
+        str = str.replace(/b1ackl!st/g, "");// b1ackl!stを削除
+        // 追加した先頭のLFを削除
+        if (str.charAt(0) === "\n") {
+            str = str.substring(1);
+        }
+        document.kkh.aft.value = str;
+        updateHtmlPreview();//HTMLプレビュー更新
     }
-    // 追加した先頭のLFを削除
-    if (str.charAt(0) === "\n") {
-        str = str.substring(1);
+    // 新から舊且つ、辭書に品詞タグ附き要素が有る時
+    if (flag == 0 && hasPosTaggedRules(dicts)) {
+        var analysisTarget = str
+        // 形態素解析を行ふ
+        analyzeTokensForReplace(analysisTarget, function(tokens) {
+            runReplace(tokens);// 置換
+        });
+    } else {
+        runReplace(null);
     }
-    document.kkh.aft.value = str;
-    updateHtmlPreview();//HTMLプレビュー更新
 }
 
 // 新文章・舊文章の相互變換（捨假名ON）
@@ -197,7 +340,7 @@ function saveAfterStrings() {
         false);
 }
 
-// 現在表示されている「変換後」の要素（テキストエリア または HTMLプレビュー）を返す
+// 現在表示されている「変換後の文章」が、テキストエリアかHTMLプレビューかを判定して返す。
 function getActiveAfterElement() {
     var aftText = document.kkh.aft;
     var aftHtml = document.getElementById("aft_html_tab");
@@ -239,39 +382,6 @@ function listenSyncScroll() {
             syncScroll(aftHtml, bef);
         });
     }
-}
-
-// for mobile page
-function mDel() {
-    document.kkh.tArea.value = "";
-}
-
-function mReplaceStrings2(jisyo1, jisyo2, flag) {
-    var str = document.kkh.tArea.value;
-    var del_ivs = document.forms.kkh.del_IVS_yes.checked;
-    var norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
-    if (norm_nfc) {
-        str = str.normalize("NFC");
-    }
-    if (del_ivs) {
-        str = deleteIVS(str);
-    }
-    if (flag == 0) {
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][0], jisyo1[i][1]);
-        }
-        for (var i = 0; i < jisyo2.length; i++) {
-            str = gsub(str, jisyo2[i][0], jisyo2[i][1]);
-        }
-    } else if (flag == 1) {
-        for (var i = 0; i < jisyo1.length; i++) {
-            str = gsub(str, jisyo1[i][1], jisyo1[i][0]);
-        }
-        for (var i = 0; i < jisyo2.length; i++) {
-            str = gsub(str, jisyo2[i][1], jisyo2[i][0]);
-        }
-    }
-    document.kkh.tArea.value = str;
 }
 
 function aozoraToRuby(text) {
@@ -334,6 +444,7 @@ let tokenizer = null;
 let kuromojiLoading = false;
 let kuromojiCallbacks = [];
 
+//Kuromoji初期化
 function initKuromoji(callback) {
     if (tokenizer) {
         callback(tokenizer);
@@ -376,6 +487,7 @@ window.addEventListener("DOMContentLoaded", function() {
     }
 });
 
+//形態素解析
 function testKuromoji() {
     initKuromoji(function(t) {
         const str = document.kkh.bef.value;
