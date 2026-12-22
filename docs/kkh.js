@@ -132,22 +132,33 @@ function syncTokensOnGsub(tokens, key, val) {
 
 // 品詞タグ付きルールを現在の文字列へ適用する
 function applyPosTaggedRule(currentStr, rule, tokens, parsedSurfaceOverride) {
-    const src = rule[0];
-    const dst = rule[1];
-    const cond = getPosCondition(rule);
-
+    const src = rule[0];//置換元文字列引数
+    const dst = rule[1];//置換先文字列引数
+    const cond = getPosCondition(rule);//品詞情報引数
+    //品詞條件がないor置換元文字列がないor置換元・先が文字列ではないとき
     if (!cond || typeof src !== "string" || src.length === 0 || typeof dst !== "string") {
-        return currentStr;
+        return currentStr;//現在の文字列を返す
     }
+    //解析結果が配列ではない、又たは要素が無い
     if (!Array.isArray(tokens) || tokens.length === 0) {
-        return currentStr;
+        return currentStr;//現在の文字列を返す
     }
-
+    //parsedSurfaceOverrideが文字列で且つ空文字ではないときTrue
     const parsedSurface = (typeof parsedSurfaceOverride === "string" && parsedSurfaceOverride.length > 0)
         ? parsedSurfaceOverride
         : src;
 
     const matchedIndices = getMatchedOccurrenceIndices(tokens, parsedSurface, cond);
+    console.log({
+    src: src,
+    parsedSurface: parsedSurface,
+    tokens: tokens.map(t => ({
+        surface: t.surface,
+        pos: t.pos,
+        detail: t.posDetail1
+    })),
+    matchedIndices: matchedIndices
+});
     return replaceByOccurrence(currentStr, src, dst, matchedIndices);
 }
 
