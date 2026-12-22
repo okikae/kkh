@@ -105,29 +105,60 @@ function getPosCondition(rule) {
 
 // 形態素解析結果を控える
 function analyzeTokensForReplace(str, callback) {
-    initKuromoji(function(t) {//Kuromojiの初期化
+    initKuromoji(function(t) {
         const tokens = t.tokenize(str);
 
-        const analyzed = tokens.map(function(tok) {
-            return {
-                surface: tok.surface_form,
-                currentSurface: tok.surface_form,
+        const cells = Array.from(
+            { length: str.length },
+            () => ({
+                tokenId: null,
+                pos: null,
+                detail1: null
+            })
+        );
+
+        const analyzed = [];
+        let cursor = 0;
+
+        tokens.forEach(function(tok, id) {
+            const surface = tok.surface_form;
+
+            if (!surface) return;
+
+            const start = str.indexOf(surface, cursor);
+
+            if (start < 0) return;
+
+            const end = start + surface.length;
+
+            const meta = {
+                tokenId: id,
+                pos: tok.pos,
+                detail1: tok.pos_detail_1
+            };
+
+            for (let i = start; i < end; i++) {
+                cells[i] = meta;
+            }
+
+            analyzed.push({
+                id: id,
+                original: surface,
+                start: start,
+                end: end,
                 pos: tok.pos,
                 posDetail1: tok.pos_detail_1
-            };
+            });
+
+            cursor = end;
         });
 
-        callback(analyzed);
+        callback({
+            text: str,
+            cells: cells,
+            tokens: analyzed
+        });
     });
-}
-
-function syncTokensOnGsub(tokens, key, val) {
-    if (!Array.isArray(tokens) || !key) return;
-    for (var i = 0; i < tokens.length; i++) {
-        if (tokens[i].currentSurface === key) {
-            tokens[i].currentSurface = val;
-        }
-    }
 }
 
 // 品詞タグ付きルールを現在の文字列へ適用する
@@ -148,136 +179,251 @@ function applyPosTaggedRule(currentStr, rule, tokens, parsedSurfaceOverride) {
         ? parsedSurfaceOverride
         : src;
 
-    const matchedIndices = getMatchedOccurrenceIndices(tokens, parsedSurface, cond);
-    console.log({
-    src: src,
-    parsedSurface: parsedSurface,
-    tokens: tokens.map(t => ({
-        surface: t.surface,
-        pos: t.pos,
-        detail: t.posDetail1
-    })),
-    matchedIndices: matchedIndices
-});
-    return replaceByOccurrence(currentStr, src, dst, matchedIndices);
+    const matchedIndices = createTrackedText(tokens, parsedSurface, cond);
+
+    return replaceTracked(currentStr, src, dst, matchedIndices);
 }
 
-// 解析結果から、条件に合う「何番目の出現（0始まり）」かを求める（特定語ハードコードなし）
-function getMatchedOccurrenceIndices(tokens, parsedSurface, cond) {
-    const indices = [];
-    let occurrence = 0;
+//置換關數
+function replaceTracked(state, src, dst, cond = null) {
+    if (typeof src !== "string" || !src.length ||
+        typeof dst !== "string") {
+        return state;
+    }
 
-    for (let i = 0; i < tokens.length; i++) {
-        const tok = tokens[i];
-        const activeSurface = (typeof tok.currentSurface === "string") ? tok.currentSurface : tok.surface;
-        if (activeSurface === parsedSurface) {
-            const posOk = !cond.pos || tok.pos === cond.pos;
-            const detailOk = !cond.detail1 || tok.posDetail1 === cond.detail1;
-            if (posOk && detailOk) {
-                indices.push(occurrence);
+    const text = state.text;
+    const old = state.cells;
+
+    if (!text.includes(src)) return state;
+
+    const result = [];
+    const cells = [];
+
+    let cursor = 0;
+    let searchFrom = 0;
+    let found;
+
+    while ((found = text.indexOf(src, searchFrom)) !== -1) {
+        const end = found + src.length;
+        const first = old[found];
+
+        const sameToken =
+            first.tokenId !== null &&
+            old.slice(found, end).every(
+                c => c.tokenId === first.tokenId
+            );
+
+        const fullToken =
+            sameToken &&
+            (
+                found === 0 ||
+                old[found - 1].tokenId !== first.tokenId
+            ) &&
+            (
+                end === old.length ||
+                old[end].tokenId !== first.tokenId
+            );
+
+        const permitted =
+            !cond ||
+            (
+                fullToken &&
+                (!cond.pos || first.pos === cond.pos) &&
+                (!cond.detail1 || first.detail1 === cond.detail1)
+            );
+
+        if (permitted) {
+            result.push(text.slice(cursor, found));
+            result.push(dst);
+
+            cells.push(...old.slice(cursor, found));
+
+            const meta = sameToken
+                ? first
+                : {
+                    tokenId: null,
+                    pos: null,
+                    detail1: null
+                };
+
+            for (let i = 0; i < dst.length; i++) {
+                cells.push(meta);
             }
-            occurrence++;
+
+            cursor = end;
         }
+
+        searchFrom = end;
     }
-    return indices;
+
+    result.push(text.slice(cursor));
+    cells.push(...old.slice(cursor));
+
+    return {
+        text: result.join(""),
+        cells
+    };
 }
 
-// 文字列中の `targetSurface` のうち、指定された出現順だけを `dst` へ置換する
-function replaceByOccurrence(str, targetSurface, dst, targetIndices) {
-    if (!targetIndices || targetIndices.length === 0) {
-        return str;
-    }
+//解析結果を位置情報へ變換する
+function createTrackedText(text, tokens) {
+    const cells = text.split("").map(() => ({
+        tokenId: null,
+        pos: null,
+        detail1: null
+    }));
 
-    const indexSet = new Set(targetIndices);
-    const parts = str.split(targetSurface);
-    if (parts.length === 1) {
-        return str;
-    }
+    let cursor = 0;
 
-    let out = parts[0];
-    for (let i = 1; i < parts.length; i++) {
-        const occurrenceIndex = i - 1;
-        if (indexSet.has(occurrenceIndex)) {
-            out += dst + parts[i];
-        } else {
-            out += targetSurface + parts[i];
+    tokens.forEach((tok, id) => {
+        const surface = tok.surface_form;
+        if (!surface) return;
+
+        const start = text.indexOf(surface, cursor);
+        if (start < 0) return;
+
+        const end = start + surface.length;
+
+        for (let i = start; i < end; i++) {
+            cells[i] = {
+                tokenId: id,
+                pos: tok.pos,
+                detail1: tok.pos_detail_1
+            };
         }
-    }
-    return out;
+
+        cursor = end;
+    });
+
+    return { text, cells };
 }
 
 // 共通の置換プログラム
 function replaceStrings(dicts, flag) {
-    var str = document.kkh.bef.value;
+    let str = document.kkh.bef.value;
+    
     // 文頭を改行直後として扱ふため先頭にLFを付加（辭書にLFが無いと變換できない語がある）
     str = "\n" + str;
     // IVSとNFCのチェックがONかどうか
-    var del_ivs = document.forms.kkh.del_IVS_yes.checked;
-    var norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
-    if (norm_nfc) {// norm_nfcチェックがONならNFC正規化
+    const del_ivs = document.forms.kkh.del_IVS_yes.checked;
+    const norm_nfc = document.forms.kkh.norm_NFC_yes.checked;
+    // norm_nfcチェックがONならNFC正規化
+    if (norm_nfc) {
         str = str.normalize("NFC");
     }
-    if (del_ivs) {// del_ivsチェックがONならIVSを削除
+    // del_ivsチェックがONならIVSを削除
+    if (del_ivs) {
         str = deleteIVS(str);
     }
 
-    var saved = [];// ルビ保護の配列
-    
-    function runReplace(tokens) {
-        if (flag == 0) {// 新から舊
-            str = protectRuby(str, saved);// ルビの保護
-            // 辭書の数だけ處理を繰返す
-            for (var d = 0; d < dicts.length; d++) {
-                var jisyo = dicts[d];
+    const saved = [];// ルビ保護の配列
+
+    // 新から舊
+    if (flag === 0) {
+
+        function runReplace(state) {
+
+            // 既存のルビを保護
+            state = protectRubyTracked(state, saved);// ルビの保護
+
+            // 辭書を上から順に適用
+            for (let d = 0; d < dicts.length; d++) {
+                const jisyo = dicts[d];
                 // 若し、辭書が配列でないなら、スキップ。
                 if (!Array.isArray(jisyo)) continue;
                 // 現在の辭書中の要素の数だけ處理を繰返す
-                for (var i = 0; i < jisyo.length; i++) {
+                for (let i = 0; i < jisyo.length; i++) {
+                    const rule = jisyo[i];
                     // 要素が配列でない、或るいは2未満のとき、スキップ。
-                    if (!Array.isArray(jisyo[i]) || jisyo[i].length < 2) continue;
-
-                    var cond = getPosCondition(jisyo[i]);
-                    if (cond) {// 品詞條件（cond）が有る時
-                        //形態素解析（tokens）の結果が存在する時
-                        if (Array.isArray(tokens) && tokens.length > 0) {
-                            str = applyPosTaggedRule(str, jisyo[i], tokens);
-                        }
-                    } else {// 品詞條件（cond）が存在しない時
-                        str = gsub(str, jisyo[i][0], jisyo[i][1]);// 單純置換
-                        syncTokensOnGsub(tokens, jisyo[i][0], jisyo[i][1]);
+                    if (!Array.isArray(rule) || rule.length < 2) {
+                        continue;
                     }
-                    str = protectRuby(str, saved);// ルビの保護
+
+                    const cond = getPosCondition(rule);
+
+                    // 文字列と形態素情報を同時に更新
+                    state = replaceTracked(
+                        state,
+                        rule[0],
+                        rule[1],
+                        cond
+                    );
+
+                    // 新しく生成されたルビを保護
+                    state = protectRubyTracked(state, saved);// ルビの保護
                 }
             }
-            str = restoreRuby(str, saved);// ルビ保護を解除
-        } else if (flag == 1) {// 舊から新
-            for (var d = 0; d < dicts.length; d++) {
-                var jisyo = dicts[d];
-                if (!Array.isArray(jisyo)) continue;
 
-                for (var i = 0; i < jisyo.length; i++) {
-                    if (!Array.isArray(jisyo[i]) || jisyo[i].length < 2) continue;
-                    str = gsub(str, jisyo[i][1], jisyo[i][0]);
+            // 追跡状態から文字列を取り出す
+            str = state.text;
+
+            // ルビを復元
+            str = restoreRuby(str, saved);
+
+            // ブラックリスト識別子を削除
+            str = str.replace(/b1ackl!st/g, "");
+
+            // 追加した先頭のLFを削除
+            if (str.startsWith("\n")) {
+                str = str.slice(1);
+            }
+
+            document.kkh.aft.value = str;
+            updateHtmlPreview();
+        }
+
+        // 品詞條件付き辭書が存在する場合
+        if (hasPosTaggedRules(dicts)) {
+
+            analyzeTokensForReplace(str, function(state) {
+                runReplace(state);
+            });
+
+        } else {
+
+            // 形態素解析が不要な場合
+            const state = {
+                text: str,
+                cells: Array.from(
+                    { length: str.length },
+                    () => ({
+                        tokenId: null,
+                        pos: null,
+                        detail1: null
+                    })
+                )
+            };
+
+            runReplace(state);
+        }
+
+    } else if (flag === 1) {// 舊から新
+
+        // 舊から新は從來通り單純變換
+        for (let d = 0; d < dicts.length; d++) {
+            const jisyo = dicts[d];
+
+            if (!Array.isArray(jisyo)) continue;
+
+            for (let i = 0; i < jisyo.length; i++) {
+                const rule = jisyo[i];
+
+                if (!Array.isArray(rule) || rule.length < 2) {
+                    continue;
                 }
+
+                str = gsub(str, rule[1], rule[0]);
             }
         }
+
         str = str.replace(/b1ackl!st/g, "");// b1ackl!stを削除
         // 追加した先頭のLFを削除
-        if (str.charAt(0) === "\n") {
-            str = str.substring(1);
+        if (str.startsWith("\n")) {
+            str = str.slice(1);
         }
+
         document.kkh.aft.value = str;
         updateHtmlPreview();//HTMLプレビュー更新
-    }
-    // 新から舊且つ、辭書に品詞タグ附き要素が有る時
-    if (flag == 0 && hasPosTaggedRules(dicts)) {
-        var analysisTarget = str
-        // 形態素解析を行ふ
-        analyzeTokensForReplace(analysisTarget, function(tokens) {
-            runReplace(tokens);// 置換
-        });
-    } else {
-        runReplace(null);
     }
 }
 
@@ -296,15 +442,49 @@ function replaceStrings1(jisyo1, flag) {
     return replaceStrings([jisyo1], flag);
 }
 
-function protectRuby(str, saved) {
-    return str.replace(
-        /｜[^《\n]+《[^》]*》/g,
-        function(match) {
-            const token = "\uE000" + saved.length + "\uE001";
-            saved.push(match);
-            return token;
-        }
-    );
+function protectRubyTracked(state, saved) {
+    const regex = /｜[^《\n]+(《[^》\n]*》)/g;
+    const matches = [...state.text.matchAll(regex)];
+
+    // 後方から処理して位置のずれを防ぐ
+    for (let i = matches.length - 1; i >= 0; i--) {
+        const match = matches[i];
+
+        // 《》部分だけを保護
+        const ruby = match[1];
+
+        // 《》が始まる位置
+        const start =
+            match.index + match[0].length - ruby.length;
+
+        const end = start + ruby.length;
+
+        const token = "\uE000" + saved.length + "\uE001";
+
+        saved.push(ruby);
+
+        // 本文の《》部分だけ置換
+        state.text =
+            state.text.slice(0, start) +
+            token +
+            state.text.slice(end);
+
+        // トークンの形態素情報は持たせない
+        const replacementCells = token.split("").map(() => ({
+            tokenId: null,
+            pos: null,
+            detail1: null
+        }));
+
+        // 形態素位置情報も更新
+        state.cells.splice(
+            start,
+            end - start,
+            ...replacementCells
+        );
+    }
+
+    return state;
 }
 
 function restoreRuby(str, saved) {
