@@ -342,16 +342,21 @@ function replaceStrings(dicts, flag) {
                     const cond = getPosCondition(rule);
 
                     // 文字列と形態素情報を同時に更新
-                    state = replaceTracked(
+                    state = replaceRubyAware(
                         state,
-                        rule[0],
-                        rule[1],
-                        cond
+                        rule,
+                        saved
                     );
 
                     // 新しく生成されたルビを保護
                     state = protectRubyTracked(state, saved);// ルビの保護
                 }
+                // 一つの辭書の變換が終了したらb1ackl!stを削除
+                state = replaceTracked(
+                    state,
+                    "b1ackl!st",
+                    ""
+                );
             }
 
             // 追跡状態から文字列を取り出す
@@ -370,15 +375,13 @@ function replaceStrings(dicts, flag) {
 
             document.kkh.aft.value = str;
             updateHtmlPreview();
-        }
+        }// runReplace() の終り
 
         // 品詞條件付き辭書が存在する場合
         if (hasPosTaggedRules(dicts)) {
-
             analyzeTokensForReplace(str, function(state) {
                 runReplace(state);
             });
-
         } else {
 
             // 形態素解析が不要な場合
@@ -494,6 +497,78 @@ function restoreRuby(str, saved) {
     return str;
 }
 
+function replaceRubyAware(state, rule, saved) {
+    const src = rule[0];
+    const dst = rule[1];
+    const cond = getPosCondition(rule);
+
+    // ルビを含まない規則は従來通り
+    if (!/｜[^《\n]+《[^》\n]*》/.test(src)) {
+        return replaceTracked(state, src, dst, cond);
+    }
+
+    // 保護トークンを一時的に展開した文字列
+    let expanded = state.text;
+
+    for (let i = 0; i < saved.length; i++) {
+        expanded = expanded.split(
+            "\uE000" + i + "\uE001"
+        ).join(saved[i]);
+    }
+
+    // 展開した文字列に一致するか確認
+    if (!expanded.includes(src)) {
+        return state;
+    }
+
+    // 一時展開した文字列に對應する追跡状態を作る
+    let expandedState = {
+        text: expanded,
+        cells: []
+    };
+
+    let cursor = 0;
+
+    for (let i = 0; i < state.text.length;) {
+        const match = state.text.slice(i).match(
+            /^\uE000(\d+)\uE001/
+        );
+
+        if (match) {
+            const ruby = saved[Number(match[1])];
+
+            for (let j = 0; j < ruby.length; j++) {
+                expandedState.cells.push({
+                    tokenId: null,
+                    pos: null,
+                    detail1: null
+                });
+            }
+
+            i += match[0].length;
+        } else {
+            expandedState.cells.push(state.cells[i]);
+            i++;
+        }
+    }
+
+    // 展開した状態で辭書規則を適用
+    expandedState = replaceTracked(
+        expandedState,
+        src,
+        dst,
+        cond
+    );
+
+    // 再びルビを保護
+    expandedState = protectRubyTracked(
+        expandedState,
+        saved
+    );
+
+    return expandedState;
+}
+
 function dictElements() {
     var total = kanaArray.length + smallArray.length + kanjiArray.length + jiomArray.length;
     var kana_length = kanaArray.length + smallArray.length;
@@ -580,10 +655,22 @@ function aozoraToRuby(text) {
 
     let processedText = text.trim();
 
-    processedText = processedText.replace(
-        /｜([^《\n]+)《([^》\n]+)》/g,
-        '<ruby>$1<rp>（</rp><rt>$2</rt><rp>）</rp></ruby>'
-    );
+    const parentheses =
+        document.getElementById("ruby_parentheses")?.checked ?? false;
+
+    if (parentheses) {
+        // 括弧によるルビ表示
+        processedText = processedText.replace(
+            /｜([^《\n]+)《([^》\n]+)》/g,
+            '$1（$2）'
+        );
+    } else {
+        // 従来のHTMLルビ表示
+        processedText = processedText.replace(
+            /｜([^《\n]+)《([^》\n]+)》/g,
+            '<ruby>$1<rp>（</rp><rt>$2</rt><rp>）</rp></ruby>'
+        );
+    }
 
     return processedText;
 }
