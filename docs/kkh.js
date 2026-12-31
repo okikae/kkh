@@ -238,16 +238,35 @@ function replaceTracked(state, src, dst, cond = null) {
 
             cells.push(...old.slice(cursor, found));
 
-            const meta = sameToken
-                ? first
-                : {
-                    tokenId: null,
-                    pos: null,
-                    detail1: null
-                };
-
-            for (let i = 0; i < dst.length; i++) {
-                cells.push(meta);
+            const unknownMeta = {
+                tokenId: null,
+                pos: null,
+                detail1: null
+            };
+            
+            if (sameToken) {
+                // 同じ形態素内なら、従来通り品詞情報を引き継ぐ
+                for (let i = 0; i < dst.length; i++) {
+                    cells.push(first);
+                }
+            } else {
+                // 複数形態素を跨ぐ場合
+                // 先頭から一致する文字の品詞情報を維持
+                let prefixLength = 0;
+                
+                while (
+                    prefixLength < src.length &&
+                    prefixLength < dst.length &&
+                    src[prefixLength] === dst[prefixLength]
+                ) {
+                    cells.push(old[found + prefixLength]);
+                    prefixLength++;
+                }
+                
+                // 残りは品詞情報なし
+                for (let i = prefixLength; i < dst.length; i++) {
+                    cells.push(unknownMeta);
+                }
             }
 
             cursor = end;
